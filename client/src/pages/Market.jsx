@@ -406,7 +406,7 @@ function Market() {
             try {
                 const endpoint = isRefresh ? "/api/market/refresh" : "/api/market/summary";
                 const method = isRefresh ? "POST" : "GET";
-                const response = await apiRequest(endpoint, { method });
+                const response = await apiRequest(endpoint, { method, timeoutMs: 4500 });
                 if (response.ok) {
                     const data = await response.json();
                     if (data.success && Array.isArray(data.commodities) && data.commodities.length > 0) {
@@ -593,19 +593,36 @@ function Market() {
         async function loadCropHistory() {
             if (!selectedCrop) return;
 
+            const cacheKey = `growell_market_hist_${selectedCrop.toLowerCase()}`;
+            let hasCached = false;
             try {
-                setHistoryLoading(true);
+                const cachedRaw = sessionStorage.getItem(cacheKey);
+                if (cachedRaw) {
+                    const cachedData = JSON.parse(cachedRaw);
+                    if (cachedData && cachedData.success) {
+                        setHistory(cachedData);
+                        hasCached = true;
+                    }
+                }
+            } catch {}
 
-                // Try backend history endpoint first
+            try {
+                if (!hasCached) {
+                    setHistoryLoading(true);
+                }
+
+                // Try backend history endpoint first (fast 4s timeout)
                 let loaded = false;
                 try {
                     const response = await apiRequest(
-                        `/api/market/history?commodity=${encodeURIComponent(selectedCrop)}`
+                        `/api/market/history?commodity=${encodeURIComponent(selectedCrop)}`,
+                        { timeoutMs: 4000 }
                     );
                     if (response.ok) {
                         const data = await response.json();
                         if (data.success && active) {
                             setHistory(data);
+                            try { sessionStorage.setItem(cacheKey, JSON.stringify(data)); } catch {}
                             loaded = true;
                         }
                     }

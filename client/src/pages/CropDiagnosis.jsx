@@ -21,7 +21,7 @@ import { useFarm } from "../context/FarmContext";
 import { apiRequest, readJson } from "../services/api";
 
 async function compressImageForUpload(file) {
-    if (!file || file.size <= 700 * 1024) {
+    if (!file || file.size <= 180 * 1024) {
         return file;
     }
 
@@ -31,7 +31,7 @@ async function compressImageForUpload(file) {
 
         img.onload = () => {
             URL.revokeObjectURL(objectUrl);
-            const maxDim = 1280;
+            const maxDim = 800;
             let { width, height } = img;
 
             if (width > maxDim || height > maxDim) {
@@ -62,7 +62,7 @@ async function compressImageForUpload(file) {
                     );
                 },
                 "image/jpeg",
-                0.84
+                0.78
             );
         };
 
@@ -147,7 +147,8 @@ function CropDiagnosis() {
                 formData.append("image", uploadFile);
                 return apiRequest("/api/diagnose", {
                     method: "POST",
-                    body: formData
+                    body: formData,
+                    timeoutMs: 22000
                 });
             };
 

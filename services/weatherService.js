@@ -1,6 +1,8 @@
 const axios = require("axios");
 
 const OPENWEATHER_KEY = process.env.OPENWEATHER_API_KEY;
+const WEATHER_CACHE = new Map();
+const WEATHER_CACHE_TTL_MS = 1000 * 60 * 10; // 10 minutes
 
 function wmoDescription(code) {
     const map = {
@@ -22,6 +24,12 @@ function windDirection(deg) {
 }
 
 async function getWeatherByCoords(lat, lon) {
+    const cacheKey = `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`;
+    const cached = WEATHER_CACHE.get(cacheKey);
+    if (cached && Date.now() - cached.ts < WEATHER_CACHE_TTL_MS) {
+        return cached.data;
+    }
+
     const [meteoRes, aqiRes, reverseRes] = await Promise.allSettled([
         axios.get("https://api.open-meteo.com/v1/forecast", {
             params: {
@@ -46,16 +54,16 @@ async function getWeatherByCoords(lat, lon) {
                 forecast_days: 16,
                 timezone: "auto"
             },
-            timeout: 15000
+            timeout: 7000
         }),
         axios.get("https://api.openweathermap.org/data/2.5/air_pollution", {
             params: { lat, lon, appid: OPENWEATHER_KEY },
-            timeout: 8000
+            timeout: 3500
         }),
         axios.get("https://nominatim.openstreetmap.org/reverse", {
             params: { lat, lon, format: "json" },
             headers: { "User-Agent": "GroWellAI/1.0" },
-            timeout: 6000
+            timeout: 2500
         })
     ]);
 
@@ -158,7 +166,7 @@ async function getWeatherByCoords(lat, lon) {
     const sunriseStr = today.sunrise ? new Date(today.sunrise).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "";
     const sunsetStr = today.sunset ? new Date(today.sunset).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "";
 
-    return {
+    const payload = {
         success: true,
         location: locationName,
         coordinates: { latitude: parseFloat(lat), longitude: parseFloat(lon) },
@@ -176,6 +184,9 @@ async function getWeatherByCoords(lat, lon) {
             rainProbability: d.rainProbability, rainfall: d.rainfall
         }))
     };
+
+    WEATHER_CACHE.set(cacheKey, { ts: Date.now(), data: payload });
+    return payload;
 }
 
 async function getWeather(city) {

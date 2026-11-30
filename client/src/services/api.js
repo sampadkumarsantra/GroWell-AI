@@ -48,7 +48,8 @@ function withAuth(options = {}) {
 
 export async function apiRequest(path, options = {}) {
     const target = normalizePath(path);
-    const authorized = withAuth(options);
+    const { timeoutMs = 9000, ...fetchOptions } = options;
+    const authorized = withAuth(fetchOptions);
 
     const candidates = [];
 
@@ -71,10 +72,15 @@ export async function apiRequest(path, options = {}) {
     let lastError = null;
 
     for (const base of candidates) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
             const response = await fetch(
                 `${base}${target}`,
-                authorized
+                {
+                    ...authorized,
+                    signal: controller.signal
+                }
             );
             // If Vite dev proxy returns non-JSON 500 (local backend offline),
             // or if a candidate returns 404/502/503/504, keep trying next candidate.
@@ -97,6 +103,8 @@ export async function apiRequest(path, options = {}) {
             lastError = new Error(`Request to ${base}${target} returned ${response.status}`);
         } catch (error) {
             lastError = error;
+        } finally {
+            clearTimeout(timer);
         }
     }
 
