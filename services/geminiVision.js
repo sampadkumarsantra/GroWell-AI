@@ -8,8 +8,19 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 // You can change this later from .env
 // Prefer fast, current vision-capable Flash models for low latency.
+const RETIRED_MODELS = new Set([
+    "gemini-1.5-flash",
+    "gemini-1.5-pro",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-2.5-flash"
+]);
+
+const configuredModel = process.env.GEMINI_VISION_MODEL;
 const GEMINI_VISION_MODEL =
-    process.env.GEMINI_VISION_MODEL || "gemini-2.0-flash";
+    configuredModel && !RETIRED_MODELS.has(configuredModel)
+        ? configuredModel
+        : "gemini-3.5-flash";
 
 if (!GEMINI_API_KEY) {
     console.error("❌ GEMINI_API_KEY is missing from .env");
@@ -84,10 +95,10 @@ function isAvailabilityError(error) {
 // =====================================================
 
 const FALLBACK_MODELS = [
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro"
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-flash-latest"
 ];
 
 function buildModelChain() {

@@ -345,8 +345,10 @@ async function fetchAgmarknetRecords(forceRefresh = false) {
         return cachedRecords;
     }
 
+    const hasStaleCache = !forceRefresh && cachedRecords && cachedRecords.length > 0;
+
     if (inFlightFetch) {
-        return await inFlightFetch;
+        return hasStaleCache ? cachedRecords : await inFlightFetch;
     }
 
     inFlightFetch = (async () => {
@@ -470,6 +472,11 @@ async function fetchAgmarknetRecords(forceRefresh = false) {
         cacheMeta = computeCacheMeta(fallback);
         return fallback;
     })();
+
+    if (hasStaleCache) {
+        inFlightFetch.catch(() => {});
+        return cachedRecords;
+    }
 
     return await inFlightFetch;
 }

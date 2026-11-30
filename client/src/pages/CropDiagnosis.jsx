@@ -18,7 +18,62 @@ import {
 } from "lucide-react";
 import "./CropDiagnosis.css";
 import { useFarm } from "../context/FarmContext";
-import { apiRequest } from "../services/api";
+import { apiRequest, readJson } from "../services/api";
+
+async function compressImageForUpload(file) {
+    if (!file || file.size <= 700 * 1024) {
+        return file;
+    }
+
+    return new Promise((resolve) => {
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+
+        img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            const maxDim = 1280;
+            let { width, height } = img;
+
+            if (width > maxDim || height > maxDim) {
+                const ratio = Math.min(maxDim / width, maxDim / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+            }
+
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+                resolve(file);
+                return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            canvas.toBlob(
+                (blob) => {
+                    if (!blob) {
+                        resolve(file);
+                        return;
+                    }
+                    resolve(
+                        new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), {
+                            type: "image/jpeg"
+                        })
+                    );
+                },
+                "image/jpeg",
+                0.84
+            );
+        };
+
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            resolve(file);
+        };
+
+        img.src = objectUrl;
+    });
+}
 
 function CropDiagnosis() {
     const { updateFarmData, updateDiagnosisData } = useFarm();
@@ -85,18 +140,32 @@ function CropDiagnosis() {
         setResult(null);
 
         try {
-            const formData = new FormData();
-            formData.append("image", file);
+            const uploadFile = await compressImageForUpload(file);
 
-            const response = await apiRequest("/api/diagnose", {
-                method: "POST",
-                body: formData
-            });
+            const sendRequest = async () => {
+                const formData = new FormData();
+                formData.append("image", uploadFile);
+                return apiRequest("/api/diagnose", {
+                    method: "POST",
+                    body: formData
+                });
+            };
 
-            const data = await response.json();
+            let response;
+            try {
+                response = await sendRequest();
+            } catch (firstErr) {
+                // Retry once in case Render cold-start woke the server up
+                await new Promise((r) => setTimeout(r, 1500));
+                response = await sendRequest();
+            }
+
+            const data = await readJson(response);
 
             if (!response.ok || !data.success) {
-                const requestError = new Error(data.message || "Crop diagnosis failed.");
+                const requestError = new Error(
+                    data.message || `Crop diagnosis failed (HTTP ${response.status}).`
+                );
                 requestError.status = response.status;
                 throw requestError;
             }

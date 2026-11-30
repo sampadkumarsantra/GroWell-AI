@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import Header from "../components/Header/Header";
 import Sidebar from "../components/Sidebar/Sidebar";
@@ -26,71 +26,102 @@ import "./Dashboard.css";
 
 function Dashboard({ user, onLogout }) {
     const [activePage, setActivePage] = useState("Chat");
+    const [visitedPages, setVisitedPages] = useState(() => new Set(["Chat"]));
 
-    function renderPage() {
-        switch (activePage) {
-            case "Chat":
-                return <Chat user={user} setActivePage={setActivePage} />;
+    useEffect(() => {
+        setVisitedPages((prev) => {
+            if (prev.has(activePage)) return prev;
+            const next = new Set(prev);
+            next.add(activePage);
+            return next;
+        });
 
-            case "Crop Diagnosis":
-                return <CropDiagnosis />;
+        // Trigger a resize event so responsive charts (Recharts) re-measure when a tab becomes visible again.
+        const raf = requestAnimationFrame(() => {
+            window.dispatchEvent(new Event("resize"));
+        });
+        return () => cancelAnimationFrame(raf);
+    }, [activePage]);
 
-            case "Weather":
-                return <Weather />;
+    const pages = [
+        {
+            key: "Chat",
+            isChat: true,
+            render: () => <Chat user={user} setActivePage={setActivePage} />
+        },
+        {
+            key: "Crop Diagnosis",
+            render: () => <CropDiagnosis />
+        },
+        {
+            key: "Weather",
+            render: () => <Weather />
+        },
+        {
+            key: "Market",
+            render: () => <Market />
+        },
+        {
+            key: "Soil Health",
+            render: () => <SoilHealth />
+        },
+        {
+            key: "Journey",
+            render: () => (
+                <div className="journey-page">
+                    <GrowthJourney />
+                </div>
+            )
+        },
+        {
+            key: "Library",
+            render: () => <Library />
+        },
+        {
+            key: "Settings",
+            render: () => <Settings setActivePage={setActivePage} />
+        },
+        {
+            key: "Premium",
+            render: () => <Premium />
+        },
+        {
+            key: "About",
+            render: () => <About />
+        },
+        {
+            key: "Terms",
+            render: () => <Terms />
+        },
+        {
+            key: "Privacy",
+            render: () => <Privacy />
+        },
+        {
+            key: "Support",
+            render: () => <Support />
+        }
+    ];
 
-            case "Market":
-                return <Market />;
-
-            case "Soil Health":
-                // Soil Intelligence is available to every signed-in user.
-                return <SoilHealth />;
-
-            case "Journey":
+    function renderVisitedPages() {
+        return pages
+            .filter((p) => visitedPages.has(p.key))
+            .map((p) => {
+                const isActive = activePage === p.key;
                 return (
-                    <div className="journey-page">
-                        <GrowthJourney />
+                    <div
+                        key={p.key}
+                        style={{
+                            display: isActive ? (p.isChat ? "flex" : "block") : "none",
+                            flexDirection: p.isChat ? "column" : undefined,
+                            height: p.isChat ? "100%" : undefined,
+                            width: "100%"
+                        }}
+                    >
+                        {p.render()}
                     </div>
                 );
-
-            case "Library":
-                return <Library />;
-
-            case "Settings":
-                return (
-                    <Settings setActivePage={setActivePage} />
-                );
-
-            case "Premium":
-                return <Premium />;
-
-            /* =========================================
-               INFORMATION PAGES
-            ========================================= */
-
-            case "About":
-                return <About />;
-
-            case "Terms":
-                return <Terms />;
-
-            case "Privacy":
-                return <Privacy />;
-
-            case "Support":
-                return <Support />;
-
-            /* =========================================
-               FALLBACK
-            ========================================= */
-
-            default:
-                return (
-                    <Chat
-                        user={user}
-                        setActivePage={setActivePage}
-                    />
-                );
-        }
+            });
     }
 
     return (
@@ -129,7 +160,7 @@ function Dashboard({ user, onLogout }) {
                             </div>
                         }
                     >
-                        {renderPage()}
+                        {renderVisitedPages()}
                     </Suspense>
                 </main>
 

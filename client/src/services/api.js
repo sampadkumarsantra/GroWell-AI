@@ -76,15 +76,34 @@ export async function apiRequest(path, options = {}) {
                 `${base}${target}`,
                 authorized
             );
-            // If a candidate returns 404/502/503 (e.g. un-deployed route on Render),
-            // keep trying the next candidate (e.g. local backend)!
-            if (response.ok || (response.status !== 404 && response.status !== 502 && response.status !== 503)) {
+            // If Vite dev proxy returns non-JSON 500 (local backend offline),
+            // or if a candidate returns 404/502/503/504, keep trying next candidate.
+            const contentType = response.headers.get("content-type") || "";
+            const isProxyError =
+                base === "" &&
+                response.status === 500 &&
+                !contentType.includes("application/json");
+
+            if (
+                response.ok ||
+                (!isProxyError &&
+                    response.status !== 404 &&
+                    response.status !== 502 &&
+                    response.status !== 503 &&
+                    response.status !== 504)
+            ) {
                 return response;
             }
             lastError = new Error(`Request to ${base}${target} returned ${response.status}`);
         } catch (error) {
             lastError = error;
         }
+    }
+
+    if (lastError && (lastError.name === "TypeError" || /failed to fetch/i.test(lastError.message))) {
+        throw new Error(
+            "Could not reach the GroWell AI server. If the server was idle, it may be waking up — please try again in a few seconds."
+        );
     }
 
     throw (
